@@ -1,0 +1,48 @@
+name: Verify Punctured Q3 Edge Certificates and Lean 4 Proofs
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  python-verifiers:
+    name: Dual AST-Audited Zero-Float Python Verifiers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run primary zero-float verifier (6/6 checks)
+        run: python3 verify/verify_zero_float.py
+      - name: Run secondary cross-verifier (5/5 checks)
+        run: python3 verify/verify_cross_and_invariance.py
+
+  lean4-formalization:
+    name: Zero-Dependency Lean 4.31.0 Verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan & Lean 4.31.0
+        run: |
+          curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Guard against sorry / admit / native_decide / custom axioms
+        run: |
+          python3 -c '
+          import pathlib, re
+          for p in list(pathlib.Path("lean/PuncturedQ3").glob("*.lean")) + [pathlib.Path("lean/PuncturedQ3.lean"), pathlib.Path("lean/Main.lean")]:
+              txt = re.sub(r"/-.*?-/", "", p.read_text(encoding="utf-8"), flags=re.S)
+              txt = re.sub(r"--.*", "", txt)
+              txt = re.sub(r"\"[^\"]*\"", "", txt)
+              m = re.search(r"\b(sorry|admit|native_decide|axiom)\b", txt)
+              assert m is None, f"Forbidden token {m.group(0)} in {p}"
+          print("Lean source audit PASS: zero sorry/admit/native_decide/axiom")
+          '
+      - name: Build and execute Lean 4.31.0 proof suite
+        working-directory: lean
+        run: |
+          lake build
+          lake exe punctured-q3-edge

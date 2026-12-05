@@ -1,0 +1,10 @@
+name = "punctured-q3-edge"
+version = "0.1.0"
+defaultTargets = ["punctured-q3-edge"]
+
+[[lean_lib]]
+name = "PuncturedQ3"
+
+[[lean_exe]]
+name = "punctured-q3-edge"
+root = "Main"

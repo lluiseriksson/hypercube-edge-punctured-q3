@@ -1,0 +1,494 @@
+import itertools
+import json
+import sys
+import time
+import numpy as np
+import cvxpy as cp
+
+mode = sys.argv[1] if len(sys.argv) > 1 else "q3_minus_v"
+n_active = int(sys.argv[2]) if len(sys.argv) > 2 else 18
+
+t0 = time.time()
+edges4 = [(u, u ^ (1 << d)) for u in range(16) for d in range(4) if u < (u ^ (1 << d))]
+e4_idx = {e: i for i, e in enumerate(edges4)}
+edges3 = [(u, u ^ (1 << d)) for u in range(8) for d in range(3) if u < (u ^ (1 << d))]
+e3_idx = {e: i for i, e in enumerate(edges3)}
+
+if mode == "q3_minus_v":
+    # Q_3 \ v: forbid all 8 nine-edge masks missing one vertex
+    q3m_masks = [sum(1 << ei for ei, (u, v) in enumerate(edges3) if u != w and v != w) for w in range(8)]
+    is_good = np.array([all((m & req) != req for req in q3m_masks) for m in range(4096)], dtype=bool)
+elif mode == "q3_minus_e":
+    # Q_3 \ e: forbid popcount >= 11 (equivalently every Q_3 has >= 2 deleted edges)
+    is_good = np.array([m.bit_count() <= 10 for m in range(4096)], dtype=bool)
+else:
+    raise ValueError(f"Unknown mode: {mode}")
+
+print(f"=== MODE: {mode} (good Q_3 masks: {int(is_good.sum())}/4096, n_active={n_active}) ===", flush=True)
+
+perms3 = []
+for p in itertools.permutations(range(3)):
+    for flip in range(8):
+        ep = [
+            e3_idx[
+                (
+                    min(
+                        sum((((u >> p[i]) & 1) << i) for i in range(3)) ^ flip,
+                        sum((((v >> p[i]) & 1) << i) for i in range(3)) ^ flip,
+                    ),
+                    max(
+                        sum((((u >> p[i]) & 1) << i) for i in range(3)) ^ flip,
+                        sum((((v >> p[i]) & 1) << i) for i in range(3)) ^ flip,
+                    ),
+                )
+            ]
+            for u, v in edges3
+        ]
+        perms3.append(ep)
+
+mask_to_orb = np.full(4096, -1, dtype=np.int32)
+orbits = []
+for m in range(4096):
+    if not is_good[m] or mask_to_orb[m] != -1:
+        continue
+    oid = len(orbits)
+    orb = set()
+    for ep in perms3:
+        nm = sum((((m >> i) & 1) << ep[i]) for i in range(12))
+        orb.add(nm)
+    for x in orb:
+        mask_to_orb[x] = oid
+    orbits.append((min(orb), len(orb), m.bit_count()))
+nO = len(orbits)
+dens3 = np.array([o[2] / 12.0 for o in orbits])
+
+# Build FULL Q_3 SDP first to rank tightest orbits automatically!
+e_f1 = [e3_idx[(0, 1)], e3_idx[(2, 3)], e3_idx[(0, 2)], e3_idx[(1, 3)]]
+e_f2 = [e3_idx[(0, 1)], e3_idx[(4, 5)], e3_idx[(0, 4)], e3_idx[(1, 5)]]
+M12_int = [np.zeros((nO, 8, 8), dtype=np.int64) for _ in range(2)]
+M01_int = np.zeros((nO, 2, 2), dtype=np.int64)
+for oid, (rep, sz, _) in enumerate(orbits):
+    for ep in perms3:
+        nm = sum((((rep >> i) & 1) << ep[i]) for i in range(12))
+        t = (nm >> e_f1[0]) & 1
+        f1 = ((nm >> e_f1[1]) & 1) | (((nm >> e_f1[2]) & 1) << 1) | (((nm >> e_f1[3]) & 1) << 2)
+        f2 = ((nm >> e_f2[1]) & 1) | (((nm >> e_f2[2]) & 1) << 1) | (((nm >> e_f2[3]) & 1) << 2)
+        M12_int[t][oid, f1, f2] += 1
+        M01_int[oid, (nm >> e3_idx[(0, 1)]) & 1, (nm >> e3_idx[(0, 2)]) & 1] += 1
+M12 = [M12_int[t] / 48.0 for t in range(2)]
+M01 = M01_int / 48.0
+
+lam0 = cp.Variable()
+X0_0 = cp.Variable((8, 8), PSD=True)
+X1_0 = cp.Variable((8, 8), PSD=True)
+X01_0 = cp.Variable((2, 2), PSD=True)
+q3_e0 = [
+    dens3[o]
+    + cp.sum(cp.multiply(X0_0, M12[0][o]))
+    + cp.sum(cp.multiply(X1_0, M12[1][o]))
+    + cp.sum(cp.multiply(X01_0, M01[o]))
+    for o in range(nO)
+]
+prob0 = cp.Problem(cp.Minimize(lam0), [e <= lam0 for e in q3_e0])
+prob0.solve(solver=cp.CLARABEL)
+sc0 = np.array([float(e.value) for e in q3_e0])
+# Order orbits by descending Q_3 score (tightest first!)
+tight_order = [int(i) for i in np.argsort(-sc0)]
+print(f"Q_3 baseline: nO={nO}, tau_Q3={lam0.value:.8f} (c >= {1-lam0.value:.8f})", flush=True)
+print("Top 24 tight Q_3 orbits (oid, edges, size, sc0):", [(o, orbits[o][2], orbits[o][1], round(sc0[o], 6)) for o in tight_order[:24]], flush=True)
+
+A_list = sorted(tight_order[:n_active])
+A = set(A_list)
+inA = np.array([is_good[m] and (mask_to_orb[m] in A) for m in range(4096)], dtype=bool)
+print(f"Active set A ({len(A_list)} orbits, {int(inA.sum())} labeled Q_3 masks): {A_list}", flush=True)
+
+# Q_4 geometry
+facets_e = []
+for c in range(4):
+    rem = [d for d in range(4) if d != c]
+    for b in range(2):
+        facets_e.append(
+            [
+                e4_idx[
+                    (
+                        min(
+                            (b << c) | sum((((u3 >> i) & 1) << rem[i]) for i in range(3)),
+                            (b << c) | sum((((v3 >> i) & 1) << rem[i]) for i in range(3)),
+                        ),
+                        max(
+                            (b << c) | sum((((u3 >> i) & 1) << rem[i]) for i in range(3)),
+                            (b << c) | sum((((v3 >> i) & 1) << rem[i]) for i in range(3)),
+                        ),
+                    )
+                ]
+                for u3, v3 in edges3
+            ]
+        )
+
+adj_pairs_e = []
+for c1 in range(4):
+    for c2 in range(c1 + 1, 4):
+        rem2 = [d for d in range(4) if d not in (c1, c2)]
+        for b1 in range(2):
+            for b2 in range(2):
+                fe1, fe2 = [], []
+                for u3, v3 in edges3:
+                    u4 = (b1 << c1) | (((u3 & 1) << rem2[0]) | (((u3 >> 1) & 1) << rem2[1]) | ((((u3 >> 2) & 1) ^ b2) << c2))
+                    v4 = (b1 << c1) | (((v3 & 1) << rem2[0]) | (((v3 >> 1) & 1) << rem2[1]) | ((((v3 >> 2) & 1) ^ b2) << c2))
+                    fe1.append(e4_idx[(min(u4, v4), max(u4, v4))])
+                    u4b = (b2 << c2) | (((u3 & 1) << rem2[0]) | (((u3 >> 1) & 1) << rem2[1]) | ((((u3 >> 2) & 1) ^ b1) << c1))
+                    v4b = (b2 << c2) | (((v3 & 1) << rem2[0]) | (((v3 >> 1) & 1) << rem2[1]) | ((((v3 >> 2) & 1) ^ b1) << c1))
+                    fe2.append(e4_idx[(min(u4b, v4b), max(u4b, v4b))])
+                adj_pairs_e.append((fe1, fe2))
+
+q2_sym_map = np.zeros(16, dtype=np.int16)
+q2_sym_reps = []
+for m in range(16):
+    e01, e23, e02, e13 = (m >> 0) & 1, (m >> 1) & 1, (m >> 2) & 1, (m >> 3) & 1
+    sw = e02 | (e13 << 1) | (e01 << 2) | (e23 << 3)
+    rep = min(m, sw)
+    if rep not in q2_sym_reps:
+        q2_sym_reps.append(rep)
+    q2_sym_map[m] = q2_sym_reps.index(rep)
+
+pairs_02 = []
+for v in range(16):
+    for (a, b), (c, d) in [((0, 1), (2, 3)), ((0, 2), (1, 3)), ((0, 3), (1, 2))]:
+        def q2e(v0, x, y):
+            v1 = v0 ^ (1 << x)
+            v2 = v0 ^ (1 << y)
+            v3 = v1 ^ (1 << y)
+            return [
+                e4_idx[(min(v0, v1), max(v0, v1))],
+                e4_idx[(min(v2, v3), max(v2, v3))],
+                e4_idx[(min(v0, v2), max(v0, v2))],
+                e4_idx[(min(v1, v3), max(v1, v3))],
+            ]
+        pairs_02.append((q2e(v, a, b), q2e(v, c, d)))
+
+f2_edges = [e3_idx[(0, 1)], e3_idx[(2, 3)], e3_idx[(0, 2)], e3_idx[(1, 3)]]
+perms2_v = [[(((v & 1) << 1) | ((v >> 1) & 1) if swap else v) ^ fl for v in range(4)] for swap in [False, True] for fl in range(4)]
+q2_e_list = [(0, 1), (2, 3), (0, 2), (1, 3)]
+q2_e_idx = {e: i for i, e in enumerate(q2_e_list)}
+q2_perms = [[q2_e_idx[(min(pv[u], pv[v]), max(pv[u], pv[v]))] for u, v in q2_e_list] for pv in perms2_v]
+q3_ext_perms = [[e3_idx[(min(pv[u & 3] | (u & 4), pv[v & 3] | (v & 4)), max(pv[u & 3] | (u & 4), pv[v & 3] | (v & 4)))] for u, v in edges3] for pv in perms2_v]
+
+q2_canon_t, q2_to_canon_p, q2_types = {}, {}, []
+for m2 in range(16):
+    best, bp = 99, 0
+    for pi, ep in enumerate(q2_perms):
+        nm = sum((((m2 >> j) & 1) << ep[j]) for j in range(4))
+        if nm < best:
+            best, bp = nm, pi
+    q2_canon_t[m2] = best
+    q2_to_canon_p[m2] = bp
+    if best not in q2_types:
+        q2_types.append(best)
+
+type_flags, type_stabs, m3_canon_to_full = [], [], {}
+for ti, t in enumerate(q2_types):
+    stab = [pi for pi, ep in enumerate(q2_perms) if sum((((t >> j) & 1) << ep[j]) for j in range(4)) == t]
+    type_stabs.append(stab)
+    fl = [m for m in range(4096) if inA[m] and sum((((m >> f2_edges[b]) & 1) << b) for b in range(4)) == t]
+    type_flags.append(fl)
+    for fi, m in enumerate(fl):
+        m3_canon_to_full[m] = (ti, fi)
+
+offsets = [0]
+for fl in type_flags:
+    offsets.append(offsets[-1] + len(fl))
+N_F = offsets[-1]
+bsizes = [len(fl) for fl in type_flags]
+print(f"Flag blocks: N_F={N_F}, bsizes={bsizes}", flush=True)
+
+m3_full = np.full(4096, -1, dtype=np.int16)
+for m in range(4096):
+    if not inA[m]:
+        continue
+    m2 = sum((((m >> f2_edges[b]) & 1) << b) for b in range(4))
+    pi = q2_to_canon_p[m2]
+    mc = sum((((m >> j) & 1) << q3_ext_perms[pi][j]) for j in range(12))
+    ti, fi = m3_canon_to_full[mc]
+    m3_full[m] = offsets[ti] + fi
+
+stab_flag_perms = []
+for ti, (fl, stab) in enumerate(zip(type_flags, type_stabs)):
+    f_to_i = {m: i for i, m in enumerate(fl)}
+    stab_flag_perms.append([[f_to_i[sum((((m >> j) & 1) << q3_ext_perms[pi][j]) for j in range(12))] for m in fl] for pi in stab])
+
+fA, fB = facets_e[6], facets_e[4]
+fixed_set = set(fA) | set(fB)
+free_edges = [i for i in range(32) if i not in fixed_set]
+canon_pairs = []
+for ti, (fl, stab) in enumerate(zip(type_flags, type_stabs)):
+    seen_p = set()
+    for i, m1 in enumerate(fl):
+        for j in range(i, len(fl)):
+            m2 = fl[j]
+            if (m1, m2) in seen_p:
+                continue
+            canon_pairs.append((m1, m2))
+            for pi in stab:
+                a1 = sum((((m1 >> b) & 1) << q3_ext_perms[pi][b]) for b in range(12))
+                a2 = sum((((m2 >> b) & 1) << q3_ext_perms[pi][b]) for b in range(12))
+                seen_p.add((a1, a2))
+                seen_p.add((a2, a1))
+P = len(canon_pairs)
+
+c_vals = np.arange(4096, dtype=np.uint32)
+free_f = np.zeros((8, 4096), dtype=np.int16)
+for fi_idx, fe in enumerate(facets_e):
+    for b, ei in enumerate(fe):
+        if ei in free_edges:
+            free_f[fi_idx] |= (((c_vals >> free_edges.index(ei)) & 1) << b).astype(np.int16)
+free_pf1 = np.zeros((24, 4096), dtype=np.int16)
+free_pf2 = np.zeros((24, 4096), dtype=np.int16)
+for pi_idx, (fe1, fe2) in enumerate(adj_pairs_e):
+    for b, ei in enumerate(fe1):
+        if ei in free_edges:
+            free_pf1[pi_idx] |= (((c_vals >> free_edges.index(ei)) & 1) << b).astype(np.int16)
+    for b, ei in enumerate(fe2):
+        if ei in free_edges:
+            free_pf2[pi_idx] |= (((c_vals >> free_edges.index(ei)) & 1) << b).astype(np.int16)
+free_02_1 = np.zeros((48, 4096), dtype=np.int16)
+free_02_2 = np.zeros((48, 4096), dtype=np.int16)
+for pi_idx, (e1, e2) in enumerate(pairs_02):
+    for b, ei in enumerate(e1):
+        if ei in free_edges:
+            free_02_1[pi_idx] |= (((c_vals >> free_edges.index(ei)) & 1) << b).astype(np.int16)
+    for b, ei in enumerate(e2):
+        if ei in free_edges:
+            free_02_2[pi_idx] |= (((c_vals >> free_edges.index(ei)) & 1) << b).astype(np.int16)
+
+base_f = np.zeros((P, 8), dtype=np.int16)
+base_pf1 = np.zeros((P, 24), dtype=np.int16)
+base_pf2 = np.zeros((P, 24), dtype=np.int16)
+base_02_1 = np.zeros((P, 48), dtype=np.int16)
+base_02_2 = np.zeros((P, 48), dtype=np.int16)
+for p_idx, (m1, m2) in enumerate(canon_pairs):
+    bm = 0
+    for b in range(12):
+        if (m1 >> b) & 1:
+            bm |= 1 << fA[b]
+        if (m2 >> b) & 1:
+            bm |= 1 << fB[b]
+    for fi_idx, fe in enumerate(facets_e):
+        base_f[p_idx, fi_idx] = sum((((bm >> ei) & 1) << b) for b, ei in enumerate(fe))
+    for pi_idx, (fe1, fe2) in enumerate(adj_pairs_e):
+        base_pf1[p_idx, pi_idx] = sum((((bm >> ei) & 1) << b) for b, ei in enumerate(fe1))
+        base_pf2[p_idx, pi_idx] = sum((((bm >> ei) & 1) << b) for b, ei in enumerate(fe2))
+    for pi_idx, (e1, e2) in enumerate(pairs_02):
+        base_02_1[p_idx, pi_idx] = sum((((bm >> ei) & 1) << b) for b, ei in enumerate(e1))
+        base_02_2[p_idx, pi_idx] = sum((((bm >> ei) & 1) << b) for b, ei in enumerate(e2))
+
+# Build Case 2b profiles
+f0, f1 = facets_e[0], facets_e[1]
+cross_edges = [i for i in range(32) if i not in (set(f0) | set(f1))]
+c256 = np.arange(256, dtype=np.uint32)
+cross_side = np.zeros((6, 256), dtype=np.int16)
+for si in range(6):
+    for b, ei in enumerate(facets_e[si + 2]):
+        if ei in cross_edges:
+            cross_side[si] |= (((c256 >> cross_edges.index(ei)) & 1) << b).astype(np.int16)
+
+A_masks = [m for m in range(4096) if inA[m]]
+opp_pairs = []
+for o0 in A_list:
+    m0 = orbits[o0][0]
+    stab = [ep for ep in perms3 if sum((((m0 >> i) & 1) << ep[i]) for i in range(12)) == m0]
+    seen_m1 = set()
+    for m1 in A_masks:
+        if mask_to_orb[m1] < o0 or m1 in seen_m1:
+            continue
+        opp_pairs.append((m0, m1))
+        for ep in stab:
+            seen_m1.add(sum((((m1 >> i) & 1) << ep[i]) for i in range(12)))
+
+prof_set = set()
+for m0, m1 in opp_pairs:
+    bm = 0
+    for b in range(12):
+        if (m0 >> b) & 1:
+            bm |= 1 << f0[b]
+        if (m1 >> b) & 1:
+            bm |= 1 << f1[b]
+    valid = np.ones(256, dtype=bool)
+    side_orbs = np.zeros((6, 256), dtype=np.int16)
+    for si in range(6):
+        bf = sum((((bm >> ei) & 1) << b) for b, ei in enumerate(facets_e[si + 2]))
+        fm = bf | cross_side[si]
+        valid &= is_good[fm] & (~inA[fm])
+        side_orbs[si] = np.where(is_good[fm], mask_to_orb[fm], 0)
+    o0_i, o1_i = int(mask_to_orb[m0]), int(mask_to_orb[m1])
+    for c in np.nonzero(valid)[0]:
+        prof_set.add(tuple(sorted([o0_i, o1_i] + [int(side_orbs[si, c]) for si in range(6)])))
+prof_2b = np.array(sorted(prof_set), dtype=np.int32)
+print(f"Setup complete in {time.time()-t0:.2f}s (P={P}, opp_pairs={len(opp_pairs)}, C2b={len(prof_2b):,})", flush=True)
+
+def symmetrize_W23(Z_vals):
+    W = np.zeros((N_F, N_F))
+    for bi, (Zv, sp) in enumerate(zip(Z_vals, stab_flag_perms)):
+        if Zv is None:
+            continue
+        avg = np.zeros_like(Zv)
+        for perm in sp:
+            avg += Zv[np.ix_(perm, perm)]
+        avg /= len(sp)
+        W[offsets[bi] : offsets[bi + 1], offsets[bi] : offsets[bi + 1]] = avg
+    return W
+
+def eval_c1(q3_sc, W23, W02, thresh):
+    q3_sc_m = np.zeros(4096, dtype=np.float64)
+    q3_sc_m[is_good] = q3_sc[mask_to_orb[is_good]]
+    Wpad = np.zeros((N_F + 1, N_F + 1), dtype=np.float64)
+    Wpad[:N_F, :N_F] = W23
+    m3_idx = np.where(m3_full >= 0, m3_full, N_F)
+    W02_16 = W02[q2_sym_map][:, q2_sym_map] / 48.0
+    max_val = -1e9
+    top_hits = []
+    for p_idx in range(P):
+        valid = np.ones(4096, dtype=bool)
+        sc = np.zeros(4096, dtype=np.float64)
+        for fi_idx in range(8):
+            fm = base_f[p_idx, fi_idx] | free_f[fi_idx]
+            if fi_idx not in (4, 6):
+                valid &= is_good[fm]
+            sc += q3_sc_m[fm]
+        sc *= 0.125
+        for pi_idx in range(24):
+            f1 = m3_idx[base_pf1[p_idx, pi_idx] | free_pf1[pi_idx]]
+            f2 = m3_idx[base_pf2[p_idx, pi_idx] | free_pf2[pi_idx]]
+            sc += Wpad[f1, f2] / 24.0
+        for pi_idx in range(48):
+            g1 = base_02_1[p_idx, pi_idx] | free_02_1[pi_idx]
+            g2 = base_02_2[p_idx, pi_idx] | free_02_2[pi_idx]
+            sc += W02_16[g1, g2]
+        sc[~valid] = -1e9
+        loc_max = float(sc.max())
+        if loc_max > max_val:
+            max_val = loc_max
+        if loc_max > thresh:
+            top_hits.append((loc_max, p_idx, int(np.argmax(sc))))
+    top_hits.sort(reverse=True)
+    return max_val, top_hits
+
+def get_q4_feats(p_idx, c):
+    orbs = [int(mask_to_orb[base_f[p_idx, fi] | free_f[fi, c]]) for fi in range(8)]
+    b_mats = [np.zeros((b, b)) if b > 0 else None for b in bsizes]
+    for pi_idx in range(24):
+        i1 = int(m3_full[base_pf1[p_idx, pi_idx] | free_pf1[pi_idx, c]])
+        i2 = int(m3_full[base_pf2[p_idx, pi_idx] | free_pf2[pi_idx, c]])
+        if i1 >= 0 and i2 >= 0:
+            for bi in range(6):
+                if offsets[bi] <= i1 < offsets[bi + 1]:
+                    l1, l2 = i1 - offsets[bi], i2 - offsets[bi]
+                    sp = stab_flag_perms[bi]
+                    w = 1.0 / (24.0 * len(sp))
+                    for perm in sp:
+                        b_mats[bi][perm[l1], perm[l2]] += w
+                    break
+    m02 = np.zeros((10, 10))
+    for pi_idx in range(48):
+        g1 = q2_sym_map[base_02_1[p_idx, pi_idx] | free_02_1[pi_idx, c]]
+        g2 = q2_sym_map[base_02_2[p_idx, pi_idx] | free_02_2[pi_idx, c]]
+        m02[g1, g2] += 1.0 / 96.0
+        m02[g2, g1] += 1.0 / 96.0
+    return orbs, [(bi, m) for bi, m in enumerate(b_mats) if m is not None and m.any()], m02
+
+rng = np.random.default_rng(29)
+selected_c1 = set()
+step_p = max(1, P // 600)
+for p_idx in range(0, P, step_p):
+    for c in [0, 4095, 2047, 1365, 2730, int(rng.integers(4096))]:
+        if all(is_good[base_f[p_idx, fi] | free_f[fi, c]] for fi in range(8)):
+            selected_c1.add((p_idx, c))
+sel_c1_list = list(selected_c1)
+sel_c1_feats = [get_q4_feats(p, c) for p, c in sel_c1_list]
+step_2b = max(1, len(prof_2b) // 80)
+sel_c2b = set(range(0, len(prof_2b), step_2b))
+
+best_ub = 1e9
+for it in range(1, 15):
+    lam = cp.Variable()
+    lamA = cp.Variable()
+    lamOut = cp.Variable()
+    m02_max = cp.Variable()
+    X0 = cp.Variable((8, 8), PSD=True)
+    X1 = cp.Variable((8, 8), PSD=True)
+    X01 = cp.Variable((2, 2), PSD=True)
+    Z02 = cp.Variable((10, 10), PSD=True)
+    Z_blocks = [cp.Variable((b, b), PSD=True) if b > 0 else None for b in bsizes]
+    cons = []
+    q3_expr = [
+        dens3[o]
+        + cp.sum(cp.multiply(X0, M12[0][o]))
+        + cp.sum(cp.multiply(X1, M12[1][o]))
+        + cp.sum(cp.multiply(X01, M01[o]))
+        for o in range(nO)
+    ]
+    for o in range(nO):
+        cons.append(q3_expr[o] <= (lamA if o in A else lamOut))
+    for i in range(10):
+        cons.append(Z02[i, i] <= m02_max)
+    cons.append(0.125 * lamA + 0.875 * lamOut + m02_max <= lam)
+    cons.append(lamOut + m02_max <= lam)
+    tr_terms = [cp.trace(Z) for Z in Z_blocks if Z is not None]
+    if tr_terms:
+        cons.append(sum(tr_terms) <= 50.0)
+    for idx2b in sel_c2b:
+        orbs = prof_2b[idx2b]
+        cons.append(sum(q3_expr[int(o)] for o in orbs) / 8.0 + m02_max <= lam)
+    for orbs, nz, m02 in sel_c1_feats:
+        expr = sum(q3_expr[o] for o in orbs) / 8.0 + cp.sum(cp.multiply(Z02, m02))
+        for bi, bm in nz:
+            expr = expr + cp.sum(cp.multiply(Z_blocks[bi], bm))
+        cons.append(expr <= lam)
+    prob = cp.Problem(cp.Minimize(lam), cons)
+    prob.solve(solver=cp.CLARABEL)
+    q3_sc = np.array(
+        [
+            dens3[o]
+            + np.sum(X0.value * M12[0][o])
+            + np.sum(X1.value * M12[1][o])
+            + np.sum(X01.value * M01[o])
+            for o in range(nO)
+        ]
+    )
+    W23 = symmetrize_W23([Z.value if Z is not None else None for Z in Z_blocks])
+    W02 = Z02.value
+    m02v = float(np.max(np.diag(W02)))
+    maxA = max(q3_sc[o] for o in A)
+    maxOut = max(q3_sc[o] for o in range(nO) if o not in A)
+    c2a_val = max(0.125 * maxA + 0.875 * maxOut, maxOut) + m02v
+    scores_2b = q3_sc[prof_2b].mean(axis=1) + m02v if len(prof_2b) > 0 else np.array([-1e9])
+    c2b_max = float(scores_2b.max())
+    c1_max, hits = eval_c1(q3_sc, W23, W02, lam.value + 5e-5)
+    true_ub = max(c1_max, c2b_max, c2a_val)
+    if true_ub < best_ub:
+        best_ub = true_ub
+    print(
+        f"[{mode}] Iter {it:2d} (|C1|={len(sel_c1_list):4d}, |C2b|={len(sel_c2b):3d}): "
+        f"sdp={lam.value:.6f}, m02={m02v:.4f}, C2a={c2a_val:.6f}, C2b={c2b_max:.6f}, C1={c1_max:.6f} "
+        f"=> UB={true_ub:.6f} (c>={1-true_ub:.6f}) [{time.time()-t0:.1f}s]",
+        flush=True,
+    )
+    if true_ub <= lam.value + 2e-4:
+        break
+    if len(prof_2b) > 0:
+        bad_2b = np.argsort(-scores_2b)[:40]
+        for idx2b in bad_2b:
+            if scores_2b[idx2b] <= lam.value + 5e-5:
+                break
+            sel_c2b.add(int(idx2b))
+    added = 0
+    for val, p_idx, c in hits[:180]:
+        if val <= lam.value + 5e-5:
+            break
+        if (p_idx, c) not in selected_c1:
+            selected_c1.add((p_idx, c))
+            sel_c1_list.append((p_idx, c))
+            sel_c1_feats.append(get_q4_feats(p_idx, c))
+            added += 1
+    if added == 0 and c2b_max <= lam.value + 1e-4:
+        break
+print(f"=== FINAL [{mode}]: BEST UB = {best_ub:.8f} (c >= {1-best_ub:.8f}) ===", flush=True)

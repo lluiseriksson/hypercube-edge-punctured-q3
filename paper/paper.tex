@@ -1,0 +1,286 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{problem}[theorem]{Open Problem}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\ex}{\mathrm{ex}}
+\newcommand{\pie}{\pi_e}
+\newcommand{\Stab}{\mathrm{Stab}}
+
+\title{\bfseries Strict Edge-Tur\'an Separation for Punctured $3$-Cubes:\\
+Exact Rational $Q_4$-Dichotomy Bounds on $\pi_e(Q_3 \setminus v) < 7/10 < 3/4 \le \pi_e(Q_3)$ and $\pi_e(Q_3 \setminus e) < 77/100$}
+
+\author{Lluis Eriksson\\
+\small Independent Researcher, \"Ostersund, Sweden\\
+\small \texttt{editor@airr.science}}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Let $\ex(Q_n, G)$ denote the maximum number of edges in a subgraph of the $n$-dimensional hypercube $Q_n$ containing no copy of $G$, and let $\pie(G) := \lim_{n \to \infty} \ex(Q_n, G)/|E(Q_n)|$ be its asymptotic edge Tur\'an density.
+By Alon--Krech--Szab\'o (2007) and Offner (2008), polychromatic $4$-edge-colorings of $Q_n$ yield $\pie(Q_3) \ge 3/4$ (equivalently $c_e(Q_3) := 1 - \pie(Q_3) \le 1/4$).
+For the two punctured $3$-cubes $Q_3 \setminus v$ ($9$ edges) and $Q_3 \setminus e$ ($11$ edges), Goldwasser--Lidick\'y--Martin--Offner--Talbot--Young (2018) proved that the polychromatic number drops strictly to $p(Q_3 \setminus v) = p(Q_3 \setminus e) = 3 < 4 = p(Q_3)$, yielding $\pie(Q_3 \setminus v) \ge 2/3$ and $\pie(Q_3 \setminus e) \ge 2/3$, while showing that subgraph and isometric embeddings coincide for all punctured $d$-cubes ($d \ge 3$).
+Whether the edge Tur\'an density of $Q_3 \setminus v$ separates strictly from $\pie(Q_3) \ge 3/4$, and how tightly both punctured $3$-cubes can be upper bounded above $2/3$, has remained open.
+
+We establish exact combinatorial $2$-matching duality on $Q_3$, give an elementary all-$n$ proof of $\pie(Q_3 \setminus v) \ge 2/3$ via the explicit $3$-coloring $\chi(e) = (l(e) - r(e)) \bmod 3$, and lift the $Q_3$ edge flag algebra (baselines $0.707236$ and $0.788128$) to a $Q_4$ three-way all-irrep active-support dichotomy with Cauchy--Schwarz PSD diagonal domination.
+Certified by two compact exact integer Cholesky certificates ($7{,}393$ and $5{,}256$ bytes, $S = 4000$), we prove
+\[
+\frac{2}{3} \;\le\; \pie(Q_3 \setminus v) \;\le\; \frac{17{,}913{,}117}{25{,}600{,}000} = 0.6997311328125 \;<\; \frac{7}{10} \;<\; \frac{3}{4} \;\le\; \pie(Q_3),
+\]
+\[
+\frac{2}{3} \;\le\; \pie(Q_3 \setminus e) \;\le\; \frac{4{,}909{,}159}{6{,}400{,}000} = 0.76705609375 \;<\; \frac{77}{100} \;<\; \frac{5}{6},
+\]
+equivalently $c_e(Q_3 \setminus v) \ge 7{,}686{,}883 / 25{,}600{,}000 > 3/10 > 1/4 \ge c_e(Q_3)$ and $c_e^{(2)}(Q_3) \ge 1{,}490{,}841 / 6{,}400{,}000 > 23/100$.
+This provides the first unconditional strict edge-Tur\'an separation between $Q_3 \setminus v$ and $Q_3$, closing $80.16\%$ of the gap from $Q_3$-averaging ($5/6$) to $2/3$ for $Q_3 \setminus v$ and $39.77\%$ for $Q_3 \setminus e$.
+We further derive explicit all-$n$ finite-dimension envelopes $B_v(n)$ and $B_e(n)$ proving $\ex(Q_n, Q_3 \setminus v)/|E(Q_n)| < 3/4$ for all $n \ge 45$ ($< 7/10$ for $n \ge 7993$) and $\ex(Q_n, Q_3 \setminus e)/|E(Q_n)| < 5/6$ for all $n \ge 42$ ($< 77/100$ for $n \ge 884$), all sharp.
+The proofs are audited by dual AST-audited zero-float pure-stdlib Python verifiers (including verbatim exact \texttt{Fraction} global-to-local SOS identity checks on $Q_4$ and $Q_5$) and a zero-dependency Lean~4.31.0 formalization.
+\end{abstract}
+
+\section{Introduction}
+
+Let $Q_n$ be the $n$-dimensional hypercube graph with vertex set $\{0,1\}^n$ and $|E(Q_n)| = n 2^{n-1}$ edges.
+For any finite subgraph $G$ of $Q_d$, let $\ex(Q_n, G)$ denote the maximum number of edges in a $G$-free subgraph of $Q_n$.
+By subcube averaging, the extremal edge density $\ex(Q_n, G)/|E(Q_n)|$ is non-increasing in $n$, so the asymptotic edge Tur\'an density and complementary edge-hitting density
+\[
+\pie(G) := \lim_{n \to \infty} \frac{\ex(Q_n, G)}{|E(Q_n)|},
+\qquad
+c_e(G) := 1 - \pie(G)
+\]
+exist.
+This classical family of hypercube problems, initiated by Kostochka~\cite{Kostochka1976}, Chung~\cite{Chung1992}, Graham et al.~\cite{GrahamHararyLivingstonStout1993}, Alon, Krech, and Szab\'o~\cite{AlonKrechSzabo2007}, Offner~\cite{Offner2008,Offner2009}, Balogh et al.~\cite{BaloghHuLidickyLiu2014}, and Goldwasser et al.~\cite{GoldwasserEtAl2018}, closely mirrors vertex Tur\'an theory~\cite{JohnsonTalbot2010,Baber2012} yet presents a much larger state space at fixed dimension ($|E(Q_4)| = 32$ edges versus $|V(Q_4)| = 16$ vertices).
+
+In dimension~$3$, Alon--Krech--Szab\'o~\cite{AlonKrechSzabo2007} and Offner~\cite{Offner2008} showed that the polychromatic number of $Q_3$ is $p(Q_3) = 4$, giving $\pie(Q_3) \ge 3/4$ (conjectured tight), while a recent $Q_4$ active-support dichotomy~\cite{Eriksson2026Q3Edge} improved Offner's 2009 upper bound~\cite{Offner2009} to $\pie(Q_3) \le 214{,}987{,}249/256{,}000{,}000 < 21/25$.
+For punctured $3$-cubes---obtained by deleting a single vertex ($Q_3 \setminus v$, $9$ edges) or a single edge ($Q_3 \setminus e$, $11$ edges)---Goldwasser et al.~\cite{GoldwasserEtAl2018} (Theorem~10 and Section~5) proved two foundational facts:
+\begin{enumerate}[label=(\arabic*), leftmargin=2em, itemsep=2pt]
+\item Every subgraph copy of $Q_3 \setminus v$ or $Q_3 \setminus e$ inside $Q_n$ is automatically isometric and lies in a unique $Q_3$-subcube (in fact, this holds for all punctured $d$-cubes $d \ge 3$; see~\cite{GoldwasserEtAl2018}, p.~646).
+\item Their polychromatic number drops strictly to $p(Q_3 \setminus v) = p(Q_3 \setminus e) = 3 < 4 = p(Q_3)$, yielding $\pie(Q_3 \setminus v) \ge 2/3$ and $\pie(Q_3 \setminus e) \ge 2/3$.
+\end{enumerate}
+On the upper-bound side, elementary $Q_3$-averaging yields only $\pie(Q_3 \setminus v) \le \pie(Q_3 \setminus e) \le 10/12 = 5/6$, because destroying every copy of $Q_3 \setminus v$ (or $Q_3 \setminus e$) in a $Q_3$ requires deleting at least $2$ edges per $Q_3$.
+Even solving the full $Q_3$-level edge flag algebra (using Razborov's framework~\cite{Razborov2007}) yields baselines $\tau_{Q_3}(Q_3 \setminus v) \approx 0.707236$ (above $7/10$) and $\tau_{Q_3}(Q_3 \setminus e) \approx 0.788128$ (above $77/100$).
+
+\subsection{Main Results}
+
+By lifting both problems to an exact three-way $Q_4$ active-support dichotomy with full all-irrep $\Stab_{B_2}(\sigma)$-symmetrized $(2,3)$ blocks and Cauchy--Schwarz PSD diagonal domination on the $(0,2)$ block, we establish the first unconditional strict edge-Tur\'an separation between $Q_3 \setminus v$ and $Q_3$, and sharpen both punctured $3$-cube bounds dramatically.
+
+\begin{theorem}[Strict edge-Tur\'an separation for $Q_3 \setminus v$]\label{thm:q3v}
+The asymptotic edge Tur\'an density $\pie(Q_3 \setminus v)$ and complementary $2$-matching edge-hitting density $c_e(Q_3 \setminus v) := 1 - \pie(Q_3 \setminus v)$ satisfy
+\begin{align*}
+\frac{2}{3} \;\le\; \pie(Q_3 \setminus v) &\;\le\; \frac{17{,}913{,}117}{25{,}600{,}000} = 0.6997311328125 \;<\; \frac{7}{10} \;<\; \frac{3}{4} \;\le\; \pie(Q_3),\\
+c_e(Q_3) \;\le\; \frac{1}{4} \;<\; \frac{3}{10} &< \frac{7{,}686{,}883}{25{,}600{,}000} = 0.3002688671875 \;\le\; c_e(Q_3 \setminus v) \;\le\; \frac{1}{3}.
+\end{align*}
+In particular, $\pie(Q_3 \setminus v) < \pie(Q_3)$ holds unconditionally, closing $80.16\%$ of the gap from trivial $Q_3$-averaging ($5/6$) to $2/3$.
+\end{theorem}
+
+\begin{theorem}[Sharp upper bound for $Q_3 \setminus e$ and $2$-edge-hitting density $c_e^{(2)}(Q_3)$]\label{thm:q3e}
+The asymptotic edge Tur\'an density $\pie(Q_3 \setminus e)$ and $2$-edge-hitting density $c_e^{(2)}(Q_3) := 1 - \pie(Q_3 \setminus e)$ satisfy
+\begin{align*}
+\frac{2}{3} \;\le\; \pie(Q_3 \setminus e) &\;\le\; \frac{4{,}909{,}159}{6{,}400{,}000} = 0.76705609375 \;<\; \frac{77}{100} \;<\; \frac{5}{6},\\
+\frac{23}{100} &< \frac{1{,}490{,}841}{6{,}400{,}000} = 0.23294390625 \;\le\; c_e^{(2)}(Q_3) \;\le\; \frac{1}{3},
+\end{align*}
+closing $39.77\%$ of the gap from $5/6$ to $2/3$ and improving the $Q_3$ flag-algebra baseline ($0.788128$) by $0.0211$.
+\end{theorem}
+
+\begin{theorem}[Explicit all-$n$ finite-dimension envelopes and sharp crossovers]\label{thm:envelopes}
+For every integer $n \ge 4$,
+\begin{align*}
+\frac{\ex(Q_n, Q_3 \setminus v)}{|E(Q_n)|} &\;\le\; B_v(n) \;:=\; \frac{17{,}913{,}117}{25{,}600{,}000} + \frac{28{,}009{,}653}{16{,}000{,}000\,(n-2)}\\
+&\qquad\qquad\qquad + \frac{6{,}362{,}501}{16{,}000{,}000\,(n-3)} + \frac{37{,}617}{4{,}000{,}000\,(n-2)(n-3)},\\
+\frac{\ex(Q_n, Q_3 \setminus e)}{|E(Q_n)|} &\;\le\; B_e(n) \;:=\; \frac{4{,}909{,}159}{6{,}400{,}000} + \frac{81}{16{,}000{,}000\,(n-1)} + \frac{31{,}620{,}321}{16{,}000{,}000\,(n-2)}\\
+&\qquad\qquad\qquad + \frac{1{,}234{,}889}{2{,}000{,}000\,(n-3)} + \frac{214{,}323}{8{,}000{,}000\,(n-2)(n-3)}.
+\end{align*}
+Both envelopes are strictly decreasing for $n \ge 4$ and satisfy the following sharp dimension thresholds:
+\begin{enumerate}[label=(\roman*), leftmargin=2em, itemsep=2pt]
+\item $B_v(n) < 3/4$ for all $n \ge 45$ ($B_v(44) \ge 3/4$), giving strict finite-dimension separation below $\pie(Q_3) \ge 3/4$ for every $n \ge 45$;
+\item $B_v(n) < 7/10$ for all $n \ge 7993$ ($B_v(7992) \ge 7/10$);
+\item $B_e(n) < 5/6$ for all $n \ge 42$ ($B_e(41) \ge 5/6$), beating trivial $Q_3$-averaging;
+\item $B_e(n) < 77/100$ for all $n \ge 884$ ($B_e(883) \ge 77/100$).
+\end{enumerate}
+\end{theorem}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/punctured_q3_edge_bounds.pdf}
+\caption{Summary of Theorems~\ref{thm:q3v}, \ref{thm:q3e}, and~\ref{thm:envelopes}.
+(a) Edge Tur\'an density hierarchy across $Q_3 \setminus v$, $Q_3 \setminus e$, and $Q_3$~\cite{Eriksson2026Q3Edge}, highlighting the unconditional strict separation $\pie(Q_3 \setminus v) < 7/10 < 3/4 \le \pie(Q_3)$.
+(b) Explicit all-$n$ finite-dimension envelopes $B_v(n)$ and $B_e(n)$ with sharp crossovers at $n \in \{45, 7993\}$ and $n \in \{42, 884\}$.}
+\label{fig:q3edge}
+\end{figure}
+
+\section{Exact \texorpdfstring{$2$}{2}-Matching Duality and All-\texorpdfstring{$n$}{n} Simple \texorpdfstring{$3$}{3}-Coloring}
+
+Because every subgraph embedding of $Q_3 \setminus v$ or $Q_3 \setminus e$ in $Q_n$ lies in a unique $Q_3$-subcube~\cite{GoldwasserEtAl2018}, admissibility is completely local to $Q_3$-subcubes and admits a remarkably clean graph-theoretic duality.
+
+\begin{lemma}[Exact $2$-matching duality and $B_3$-orbit counts]\label{lem:2match}
+Let $G \subseteq Q_n$ be a spanning subgraph with deleted edge set $D = E(Q_n) \setminus E(G)$.
+\begin{enumerate}[label=(\alph*), leftmargin=2em, itemsep=2pt]
+\item $G$ is $(Q_3 \setminus v)$-free if and only if for every $Q_3$-subcube $C \subseteq Q_n$, the deleted set $D \cap E(C)$ contains a \emph{$2$-matching} (two vertex-disjoint edges).
+Inside a single $Q_3$, exactly $4{,}051$ of the $2^{12} = 4{,}096$ edge subsets are $(Q_3 \setminus v)$-free, partitioning into $140$ $B_3$-orbits (out of $144$ total $Q_3$ edge-subset orbits).
+\item $G$ is $(Q_3 \setminus e)$-free if and only if $|D \cap E(C)| \ge 2$ for every $Q_3$-subcube $C \subseteq Q_n$.
+Inside a single $Q_3$, exactly $4{,}083$ edge subsets are $(Q_3 \setminus e)$-free, partitioning into $142$ $B_3$-orbits.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For (b), $Q_3$ is edge-transitive, so $G \cap E(C)$ contains $Q_3 \setminus e$ if and only if $|D \cap E(C)| \le 1$, leaving $2^{12} - 1 - 12 = 4{,}083$ admissible masks ($142$ $B_3$-orbits, forbidding only the $0$-deletion and $1$-deletion orbits).
+For (a), $G \cap E(C)$ contains a copy of $Q_3 \setminus v$ if and only if there exists a vertex $w \in V(C)$ incident to \emph{every} edge of $D \cap E(C)$, i.e., $D \cap E(C)$ is a star (possibly empty).
+Because $Q_3$ is bipartite and therefore triangle-free, a non-empty edge subset $F \subseteq E(Q_3)$ is pairwise intersecting if and only if all edges of $F$ share a common vertex (a star): any three pairwise intersecting edges without a common center would form a triangle $K_3$, impossible in $Q_3$.
+Hence $D \cap E(C)$ fails to be contained in a star if and only if it contains two vertex-disjoint edges (a $2$-matching).
+The forbidden star subsets of $Q_3$ have sizes $0$ ($1$ subset), $1$ ($12$ subsets), $2$ ($8 \cdot \binom{3}{2} = 24$ stars $K_{1,2}$), and $3$ ($8 \cdot \binom{3}{3} = 8$ stars $K_{1,3}$), totaling $1 + 12 + 24 + 8 = 45$ forbidden masks across $4$ $B_3$-orbits, leaving $4{,}096 - 45 = 4{,}051$ admissible masks across $144 - 4 = 140$ $B_3$-orbits.
+\end{proof}
+
+\begin{proposition}[Elementary all-$n$ $3$-coloring lower bound]\label{prop:3col}
+For any $n \ge 3$ and any edge $e \in E(Q_n)$ parallel to coordinate $i \in \{1,\dots,n\}$ whose fixed coordinates sum to $l(e)$ on $\{1,\dots,i-1\}$ and $r(e)$ on $\{i+1,\dots,n\}$, define the $3$-edge-coloring
+\[
+\chi(e) := (l(e) - r(e)) \bmod 3 \in \{0,1,2\}.
+\]
+Then for every $Q_3$-subcube $C \subseteq Q_n$ and every color $c \in \{0,1,2\}$, the color class $\chi^{-1}(c) \cap E(C)$ contains a $2$-matching.
+Consequently, deleting the smallest color class yields a $(Q_3 \setminus v)$-free (and $(Q_3 \setminus e)$-free) subgraph of density at least $2/3$ for every $n \ge 3$, proving $\pie(Q_3 \setminus v) \ge 2/3$ and $\pie(Q_3 \setminus e) \ge 2/3$.
+\end{proposition}
+
+\begin{proof}
+Fix any $Q_3$-subcube $C$ with active coordinates $i_1 < i_2 < i_3$.
+Let $a, b, c_0, d$ denote the sums of fixed coordinates strictly before $i_1$, strictly between $i_1$ and $i_2$, strictly between $i_2$ and $i_3$, and strictly after $i_3$, respectively.
+For a vertex $(x, y, z) \in \{0,1\}^3$ of $C$, the colors of the three incident edges in directions $i_1, i_2, i_3$ depend only on the shifted residues $u := (a - b - c_0 - d) \bmod 3$ and $b, c_0 \bmod 3$; up to a uniform cyclic shift of $\{0,1,2\}$ (which permutes the three color classes), they depend solely on $(b \bmod 3, c_0 \bmod 3) \in \Z_3^2$:
+\begin{align*}
+\chi_{i_1}(y, z) &\equiv -b - c_0 - y - z \pmod 3,\\
+\chi_{i_2}(x, z) &\equiv b - c_0 + x - z \pmod 3,\\
+\chi_{i_3}(x, y) &\equiv b + c_0 + x + y \pmod 3.
+\end{align*}
+Checking all $3^3 = 27$ triples $(b \bmod 3,\, c_0 \bmod 3,\, \mathrm{col}) \in \Z_3^3$ (formally proved in Lean~4 as \texttt{simple\_3coloring\_hits\_every\_q3\_in\_2matching}) shows that every color class in $C$ contains a $2$-matching.
+By three-way pigeonhole on $E(Q_n)$, some color class has size at most $|E(Q_n)|/3$, so its complement has edge density at least $2/3$.
+\end{proof}
+
+\begin{remark}
+By contrast, Offner's canonical $4$-polychromatic coloring of $Q_3$~\cite{Offner2008} hits a $Q_3$-subcube with zero intermediate offsets in only a single edge of color $(1,1)$ (formally witnessed in Lean~4 as \texttt{offner\_4coloring\_min\_hit\_one\_witness}), illustrating concretely why $4$-colorings fail to hit every $Q_3$ in a $2$-matching even though they hit every $Q_3$ in at least one edge.
+\end{remark}
+
+\section{The \texorpdfstring{$Q_4$}{Q4} Three-Way All-Irrep Dichotomy and Exact Certificates}
+
+To break the $Q_3$ flag-algebra baselines ($0.707236$ for $Q_3 \setminus v$ and $0.788128$ for $Q_3 \setminus e$) while avoiding direct enumeration of $2^{32}$ edge colorings of $Q_4$, we deploy the exact $Q_4$ edge flag-algebra architecture~\cite{Eriksson2026Q3Edge} adapted to the $(Q_3 \setminus v)$-free ($140$ orbits) and $(Q_3 \setminus e)$-free ($142$ orbits) state spaces.
+
+For any admissible subgraph $G \subseteq Q_n$ ($n \ge 4$) and integer Cholesky scale $S = 4000$, we assemble four PSD flag-algebra blocks:
+\begin{enumerate}[label=(\arabic*), leftmargin=2em, itemsep=2pt]
+\item \textbf{$Q_0 \to Q_1$ block ($Q_{01} \in \Z^{2\times 2}_{\succeq 0}$):}
+Rooted at a vertex $v$, pairs of distinct incident edges $(e_a, e_b)$ live on $Q_2$-subcubes (lifting cleanly onto $Q_3$ and $Q_4$), with diagonal residual bounded by $d_{01}^{\max}/(S^2(n-1))$.
+\item \textbf{$Q_1 \to Q_2$ block ($Q_{12}^{(0)}, Q_{12}^{(1)} \in \Z^{8\times 8}_{\succeq 0}$):}
+Rooted at an oriented edge $e$ with indicator $t \in \{0,1\}$, pairs of parallel $Q_2$-extensions live on $Q_3$-subcubes (lifting onto $Q_4$), with diagonal residual bounded by $d_{12}^{\max}/(S^2(n-2))$.
+\item \textbf{$Q_0 \to Q_2$ block ($Q_{02} \in \Z^{10\times 10}_{\succeq 0}$ with Cauchy--Schwarz domination):}
+Rooted at a vertex $v$, pairs of $Q_2$-flags indexed by the $10$ unordered $Q_2$-edge flag types yield a $Q_4$-local term when disjoint ($|I \cap J| = 0$), a $Q_3$-overlap residual bounded by $4 d_{02}^{\max}/(S^2(n-3))$, and a $Q_2$-diagonal residual bounded by $2 d_{02}^{\max}/(S^2(n-2)(n-3))$.
+Crucially, off the active Case-1 support, Cauchy--Schwarz PSD domination gives $Q_{02}[i,j] \le \frac{1}{2}(Q_{02}[i,i] + Q_{02}[j,j]) \le d_{02}^{\max}$, uniformly controlling Case~2a and Case~2b without inspecting non-active $Q_4$-subcubes!
+\item \textbf{$Q_2 \to Q_3$ all-irrep block ($\widetilde{Q}_{23}^{(\sigma)}$ supported on active $Q_3$-orbits $A$):}
+Choosing a sparse active set $A$ of $Q_3$-edge orbits ($|A| = 16$ with $388$ labeled masks and $N_F = 140$ flags for $Q_3 \setminus v$; $|A| = 14$ with $252$ labeled masks and $N_F = 93$ flags for $Q_3 \setminus e$), for each of the $6$ canonical $Q_2$-edge types $\sigma \in \{0,1,3,5,7,15\}$ we average $L_{23}^{(\sigma)}(L_{23}^{(\sigma)})^\top$ over the stabilizer $\Stab_{B_2}(\sigma)$ and multiply by $16/|\Stab_{B_2}(\sigma)|$.
+Off-diagonal pairs live on $Q_4$-subcubes (nonzero only when both adjacent $Q_3$-facets lie in $A$), while diagonal terms yield a residual bounded by $d_{23}^{\max}/(16 S^2 (n-3))$.
+\end{enumerate}
+
+\begin{lemma}[Exact global-to-local SOS identity and three-way $Q_4$ dichotomy]\label{lem:q4dich}
+Let $D_4 := 384 S^2 = 6{,}144{,}000{,}000$.
+For every $n \ge 4$ and every admissible subgraph $G \subseteq Q_n$, summing the edge density $|E(G)|/|E(Q_n)|$ with the four nonnegative global PSD forms equals the average over all $Q_4$-subcubes $W \in \mathcal{Q}_4(Q_n)$ of an exact integer local score $F_4(W)/D_4$ plus four diagonal residuals bounded by
+\[
+\frac{d_{01}^{\max}}{S^2(n-1)} + \frac{d_{12}^{\max}}{S^2(n-2)} + \frac{d_{23}^{\max}/16 + 4 d_{02}^{\max}}{S^2(n-3)} + \frac{2 d_{02}^{\max}}{S^2(n-2)(n-3)}.
+\]
+Moreover, every admissible $Q_4$-subcube $W$ satisfies $F_4(W) \le \max(\mathrm{Case\ 1},\, \mathrm{Case\ 2b},\, \mathrm{Case\ 2a})$, where:
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+\item \textbf{Case 2a ($k_A \le 1$ facet in $A$):} $\widetilde{Q}_{23} \equiv 0$ and $Q_{02} \le 384 d_{02}^{\max}$, bounded by $\max(M_A + 7 M_{\notin A},\, 8 M_{\notin A}) + 384 d_{02}^{\max}$;
+\item \textbf{Case 2b ($k_A = 2$ opposite $A$-facets, zero adjacent $A$-pairs):} $\widetilde{Q}_{23} \equiv 0$, exhaustively enumerated over all opposite $A$-pairs modulo $\Stab_{B_3}$ and all $2^8 = 256$ crossing-edge assignments ($152{,}156$ valid $Q_4$'s for $Q_3 \setminus v$; $69{,}373$ for $Q_3 \setminus e$);
+\item \textbf{Case 1 ($\ge 1$ adjacent $A$-pair):} Exhaustively enumerated over all canonical adjacent $A$-pairs modulo $\Stab_{B_2}(\sigma)$ ($P = 896$ pairs, $3{,}258{,}529$ valid $Q_4$'s for $Q_3 \setminus v$; $P = 550$ pairs, $2{,}107{,}931$ valid $Q_4$'s for $Q_3 \setminus e$) and all $2^{12} = 4{,}096$ remaining edge assignments.
+\end{itemize}
+\end{lemma}
+
+\begin{table}[t]
+\centering
+\caption{Exact integer certificate metrics for Theorems~\ref{thm:q3v}--\ref{thm:envelopes} ($S = 4000$, $D_4 = 6{,}144{,}000{,}000$).}
+\label{tab:certs}
+\footnotesize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Metric & $Q_3 \setminus v$ (\texttt{cert\_q3\_minus\_v.json}) & $Q_3 \setminus e$ (\texttt{cert\_q3\_minus\_e.json}) \\
+\midrule
+Certificate file size & $7{,}393$ bytes & $5{,}256$ bytes \\
+Admissible $Q_3$ masks / orbits & $4{,}051$ / $140$ & $4{,}083$ / $142$ \\
+Active set $|A|$ (labeled / $N_F$) & $16$ ($388$ / $140$) & $14$ ($252$ / $93$) \\
+Case 1 valid $Q_4$'s ($P$ pairs) & $3{,}258{,}529$ ($P = 896$) & $2{,}107{,}931$ ($P = 550$) \\
+Case 2b valid $Q_4$'s & $152{,}156$ & $69{,}373$ \\
+\midrule
+Case 1 max numerator (/$D_4$) & $4{,}298{,}764{,}392$ ($0.699669$) & $4{,}712{,}792{,}640$ ($0.767056$) \\
+Case 2b max numerator (/$D_4$) & $4{,}292{,}359{,}672$ ($0.698626$) & $4{,}711{,}656{,}336$ ($0.766871$) \\
+Case 2a max numerator (/$D_4$) & $4{,}299{,}148{,}080$ ($0.699731$) & $4{,}711{,}338{,}212$ ($0.766819$) \\
+\midrule
+Exact certified $\pie$ UB & $17{,}913{,}117 / 25{,}600{,}000$ ($0.699731$) & $4{,}909{,}159 / 6{,}400{,}000$ ($0.767056$) \\
+Exact certified $c_e$ LB & $7{,}686{,}883 / 25{,}600{,}000$ ($0.300269$) & $1{,}490{,}841 / 6{,}400{,}000$ ($0.232944$) \\
+Raw diagonals $(d_{01}, d_{12}, d_{23}, d_{02})$ & $(0,\, 28009653,\, 96985040,\, 75234)$ & $(81,\, 31620321,\, 144349120,\, 214323)$ \\
+Sharp crossovers & $<3/4$: $n \ge 45$; $<7/10$: $n \ge 7993$ & $<5/6$: $n \ge 42$; $<77/100$: $n \ge 884$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Dual Zero-Float Verification and Lean~4.31.0 Scope Audit}
+
+Both integer Cholesky certificates (Table~\ref{tab:certs}) were obtained via regularized cutting-plane SDP (CLARABEL) and rounded to exact integers at $S = 4000$.
+The solver lies entirely outside the trusted proof base; independent verification is organized in three transparent layers:
+
+\begin{enumerate}[label=\textbf{Layer \arabic*.}, leftmargin=4.2em, itemsep=3pt]
+\item \textbf{Primary AST-audited zero-float Python verifier.}\\
+The script \texttt{verify/verify\_zero\_float.py} audits its own AST (forbidding \texttt{float}, \texttt{complex}, \texttt{/}, and non-stdlib imports) and recursively verifies that every numeric value in both JSON certificates is an exact integer.
+It exhaustively confirms Lemma~\ref{lem:2match} across all $4{,}096$ $Q_3$-subgraphs, verifies Case~2a, Case~2b, and Case~1 for both $Q_3 \setminus v$ ($3{,}258{,}529$ valid Case-1 $Q_4$'s) and $Q_3 \setminus e$ ($2{,}107{,}931$ valid Case-1 $Q_4$'s), confirms all four sharp finite-$n$ crossovers, and checks Proposition~\ref{prop:3col} across all $27$ residue triples ($6/6$ checks PASS).
+
+\item \textbf{Independent cross-verifier and SOS identity audit.}\\
+In \texttt{verify/}, \texttt{verify\_cross\_and\_invariance.py} verifies Burnside's Lemma ($144$ $Q_3$-edge orbits, $6$ $Q_2$-edge types), checks $\Stab_{B_2}(\sigma)$-equivariance on all $\widetilde{Q}_{23}$ blocks for both certificates, and evaluates \emph{both} sides of the global-to-local SOS identity of Lemma~\ref{lem:q4dich} in exact \texttt{Fraction} arithmetic on $Q_4$, $Q_5$, and asymmetric $Q_5$ witnesses for \emph{both} $Q_3 \setminus v$ and $Q_3 \setminus e$, obtaining $\mathrm{LHS} - \mathrm{RHS} = 0$ identically in every case ($5/5$ checks PASS in $0.21\,\mathrm{s}$).
+
+\item \textbf{Zero-dependency Lean~4.31.0 formalization.}\\
+Both \texttt{TwoMatchingAndColoring.lean} and \texttt{EnvelopesAndBounds.lean} compile under Lean~4.31.0 with zero external dependencies, no \texttt{sorry} or \texttt{admit}, no \texttt{native\_decide}, and standard axioms only.
+They formally prove triangle-freeness of $Q_3$, the pairwise-intersecting star lemma, exact counts $4{,}051$ and $4{,}083$, Proposition~\ref{prop:3col} across all $27$ cases, Offner's $4$-coloring counterexample, the PSD lemma \texttt{dotInt\_self\_nonneg}, exact fraction reductions and strict separations for Theorems~\ref{thm:q3v}--\ref{thm:q3e}, and universal all-$n$ monotonicity + sharp thresholds ($n \ge 45, 7993, 42, 884$) for Theorem~\ref{thm:envelopes}.
+\end{enumerate}
+
+The exhaustive millions-of-instances Case-1 and Case-2b integer scans execute in Layers~1 and~2 (two independently structured pure-stdlib zero-float Python verifiers), while Layer~3 formally proves the combinatorial duality, $3$-coloring lower bound, PSD non-negativity, rational arithmetic, and all-$n$ envelope algebra in Lean~4.
+
+\section{Open Problems}
+
+\begin{problem}[Exact value of $\pie(Q_3 \setminus v)$]
+Theorem~\ref{thm:q3v} confines $\pie(Q_3 \setminus v)$ to the interval $[2/3,\, 0.6997311328125]$ of width $0.03306$.
+Does $\pie(Q_3 \setminus v) = 2/3$ hold exactly (matching the polychromatic $3$-coloring of Proposition~\ref{prop:3col}), analogous to Baber's vertex theorem $\pi_v(Q_3 \setminus v) = 2/3$~\cite{Baber2012}?
+\end{problem}
+
+\begin{problem}[Strict separation of $\pie(Q_3 \setminus e)$ below $3/4$]
+Theorem~\ref{thm:q3e} proves $\pie(Q_3 \setminus e) \le 0.767056 < 77/100$, only $0.01706$ above $\pie(Q_3) \ge 3/4$.
+Does $\pie(Q_3 \setminus e) < 3/4$ hold---or does $\pie(Q_3 \setminus e)$ strictly exceed $\pie(Q_3 \setminus v)$?
+\end{problem}
+
+\begin{problem}[Higher-dimensional punctured edge separation $\pie(Q_d \setminus v) < \pie(Q_d)$]
+In dimension~$d$, deleting a vertex strictly lowers the polychromatic number for $d = 3$ ($p(Q_3 \setminus v) = 3 < 4 = p(Q_3)$~\cite{GoldwasserEtAl2018}), and subgraph embeddings continue to coincide with isometric embeddings for all $d \ge 3$.
+Can $Q_5$-lifted active-support edge flag algebras establish strict separation $\pie(Q_4 \setminus v) < \pie(Q_4)$ in dimension~$4$?
+\end{problem}
+
+\paragraph{Reproducibility.}
+All source code, both exact integer certificates, both AST-audited zero-float verifiers, and the zero-dependency Lean~4.31.0 formalization are publicly archived under the MIT license at \url{https://github.com/lluiseriksson/hypercube-edge-punctured-q3}.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
