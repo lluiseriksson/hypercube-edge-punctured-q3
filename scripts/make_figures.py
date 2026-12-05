@@ -43,7 +43,7 @@ fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 4.1))
 labels = [r"$Q_3 \setminus v$" + "\n(9 edges)", r"$Q_3 \setminus e$" + "\n(11 edges)", r"$Q_3$" + "\n(12 edges)"]
 x = np.arange(3)
 lbs = [2 / 3, 2 / 3, 3 / 4]
-q3_ubs = [0.707232, 0.788128, 0.852885]
+q3_ubs = [0.707236, 0.788128, 0.852885]
 q4_ubs = [pi_v, pi_e, pi_q3]
 
 # Plot allowed intervals [lb, q4_ub]
